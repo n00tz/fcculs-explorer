@@ -3533,3 +3533,31 @@ Files touched: `db/011_ops_heartbeats.sql` (new), `ingestor/db.py`,
 `web/src/app.css`, `README.md`, `docs/architecture.md`, `docs/plan.md`
 (this entry).
 
+### 2026-11-30 — corrected production magic-link fallback URL
+
+Production still configured `PUBLIC_BASE_URL=http://localhost:8080`.
+The API accepts request-derived email URLs only when their scheme/host
+matches `CORS_ALLOW_ORIGINS`. Caddy can replace the tunnel's HTTPS
+`X-Forwarded-Proto` with HTTP, causing that check to reject the origin and
+use the localhost fallback. SES delivery approval does not change URL
+generation.
+
+Set production `.env`'s `PUBLIC_BASE_URL` to
+`https://fcculs-explorer.n00tz.net`, re-rendered Quadlets with
+`deploy/install-quadlets.sh`, and explicitly restarted only the API.
+The trusted-origin allowlist remains unchanged. No image rebuild or
+application behavior change was necessary. Updated `.env.example`,
+README configuration guidance, and API configuration comments to explain
+the allowlist fallback and the required container recreation or Quadlet
+re-render/restart after environment changes.
+
+Verified the running API's environment and generated sign-in URL before
+and after the correction by invoking the request-link handler with
+mocked database, rate-limit, and mail calls. The URL changed from localhost
+to the public HTTPS callback; an untrusted Host still uses the configured
+fallback. No user records were changed and no email was sent by this check.
+All eight `test_auth_base_url.py` regressions passed in the runtime
+container. Public `/login` returned 200 and unauthenticated `/api/auth/me`
+returned the expected 401. Existing emails are unchanged; users must
+request a fresh sign-in link.
+

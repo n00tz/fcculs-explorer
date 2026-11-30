@@ -28,10 +28,11 @@ class Settings(BaseSettings):
     # magic_link_base_url is only a FALLBACK: by default (see
     # trust_request_host below) the public base URL used in emailed links
     # is derived from the incoming request's Host/X-Forwarded-* headers, so
-    # links work correctly no matter what public hostname/tunnel domain an
-    # operator puts in front of the app -- without requiring this value to
-    # be kept in sync with it. It's only used when trust_request_host is
-    # disabled, or if a request somehow arrives with no Host header at all.
+    # long as the resolved scheme://host matches cors_allow_origins. Set
+    # this fallback to the real public HTTPS URL in production: it is also
+    # used when proxy headers resolve to an untrusted origin (including an
+    # HTTP scheme behind an HTTPS tunnel), trust_request_host is disabled,
+    # or Host is missing.
     magic_link_base_url: str = "http://localhost:8000"
     # Derive the public base URL for magic-link emails from the request's
     # Host / X-Forwarded-Host / X-Forwarded-Proto headers (set by Caddy's
