@@ -3561,3 +3561,23 @@ container. Public `/login` returned 200 and unauthenticated `/api/auth/me`
 returned the expected 401. Existing emails are unchanged; users must
 request a fresh sign-in link.
 
+### 2026-12-20 — compact SMS gateway alerts with identifying subjects
+
+The email-to-SMS sender previously blanked the subject and kept only the
+first line of the verbose alert, discarding the changed field and values.
+Added SMS-specific rendering selected by the delivery's channel type:
+subjects identify the watch (`Callsign:KM4TYD`, `FRN:0025587155`, or ULS
+ID/ASR), while the body includes the change or new identifier and effective
+date. Other channel formats are unchanged. The sender normalizes
+whitespace, supplies a nonblank fallback subject, and budgets subject
+plus body and one separator within 140 characters, marking any shortened
+body with ASCII `...`. Test sends now use a compact message and
+`FCC ULS:TEST`.
+
+All 33 notifier unit tests passed; the disposable Postgres/Redis
+integration suite passed with new real SMTP capture assertions for
+callsign changes, FRN new-record alerts, test sends, the combined length
+budget, and sent delivery status. No external email/SMS recipients were
+used by these tests. README and user-guide describe the compact format
+and carrier-added overhead caveat.
+

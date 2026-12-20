@@ -498,6 +498,14 @@ service.
 
 ### Testing a channel before you rely on it
 
+Email-to-SMS alerts are kept to **140 characters including the subject
+and a separator**. The subject identifies your watch, for example
+`Callsign:KM4TYD` or `FRN:0025587155`. The body shows the changed field
+and old/new values, or the new callsign/registration for an FRN watch.
+Very long details end with `...`; open the site's change history for the
+full record. Test sends use the subject `FCC ULS:TEST`. Carrier gateways
+may still add their own text or impose additional limits.
+
 Not sure if you set a channel up correctly? Don't wait for a real change
 to find out! Every channel in your list has a **Send test** button next
 to it. Click it, and:

@@ -28,8 +28,21 @@ _NEW_RECORD_DESCRIPTIONS = {
 }
 
 
-def render_message(watch: dict, change_event: dict) -> tuple[str, str]:
+def render_message(watch: dict, change_event: dict, channel_type: str = "smtp") -> tuple[str, str]:
     """Return (subject, body) for a change alert."""
+    if channel_type == "email_to_sms":
+        labels = {"callsign": "Callsign", "frn": "FRN", "uls_id": "ULS ID", "asr_registration_number": "ASR"}
+        subject = f"{labels.get(watch['subject_type'], watch['subject_type'])}:{watch['subject_value']}"
+        field = change_event["field_name"]
+        if field in _NEW_RECORD_FIELD_NAMES:
+            body = f"New record: {change_event['new_value']}"
+        else:
+            old = change_event["old_value"] or "(blank)"
+            new = change_event["new_value"] or "(blank)"
+            body = f"{field}: {old} -> {new}"
+        body += f"; effective {change_event['effective_date']}"
+        return subject, body
+
     subject_kind = _SUBJECT_KIND_LABELS.get(watch["subject_type"], watch["subject_type"])
     subject_value = watch["subject_value"]
     field_name = change_event["field_name"]
@@ -66,10 +79,9 @@ def render_message(watch: dict, change_event: dict) -> tuple[str, str]:
 
 
 # Practical per-platform message-length limits used to truncate the verbose
-# test message below, so a test-send actually demonstrates what a real alert
-# will look like on that platform rather than just describing the limit in
-# prose. email_to_sms's sender already hard-truncates to 140 chars itself
-# (see email_to_sms.py) regardless of what's passed in here; the other
+# test message below. email_to_sms uses a compact test message and its
+# sender caps subject plus body at 140 characters (see email_to_sms.py).
+# The other
 # limits are the platform's own practical ceiling (Discord's 2000-char
 # message body limit, Telegram's 4096-char sendMessage limit, etc.) --
 # smtp/webhook/ntfy/matrix have no hard platform limit worth enforcing here,
@@ -86,11 +98,15 @@ PLATFORM_MESSAGE_LIMITS = {
 
 
 def render_test_message(channel_type: str) -> tuple[str, str]:
-    """Return (subject, body) for a test-send -- a verbose, self-explanatory
-    message (not tied to any real watch/change_event) that shows the user
+    """Return (subject, body) for a test-send -- a self-explanatory
+    message (compact for SMS, verbose otherwise, not tied to a real watch)
+    that shows the user
     what a real alert will look like, truncated to this channel type's
     practical message-length limit so the test message itself demonstrates
     the real constraint rather than just describing it."""
+    if channel_type == "email_to_sms":
+        return "FCC ULS:TEST", "TEST notification: your SMS gateway is working. Real alerts show the watched callsign or FRN and the change."
+
     limit = PLATFORM_MESSAGE_LIMITS.get(channel_type, 4000)
     subject = "FCC ULS Explorer: test notification"
 

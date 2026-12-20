@@ -59,7 +59,7 @@ def _send_delivery(conn: psycopg.Connection, delivery_id: int) -> None:
         "effective_date": row["effective_date"],
         "detected_at": row["detected_at"],
     }
-    subject, body = render_message(watch, change_event)
+    subject, body = render_message(watch, change_event, row["channel_type"])
 
     try:
         sender(row["config"], subject, body)

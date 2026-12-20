@@ -630,6 +630,12 @@ gateway, or webhook URL/template — including ntfy/Discord/Telegram/Matrix
 presets) are configured by end users at runtime through the web UI /
 `/api/channels` endpoint, not via `.env`.
 
+Email-to-SMS alerts use an identifying subject such as `Callsign:KM4TYD`
+or `FRN:0025587155` and a compact body with the changed field and values,
+or the newly granted identifier. Subject plus body (including one
+separator character) is capped at 140 characters; oversized bodies end
+with `...`. Regular email and webhook alerts retain their full details.
+
 ## Security Hardening
 
 The app is designed to be exposed to the internet (e.g. via a Cloudflare
