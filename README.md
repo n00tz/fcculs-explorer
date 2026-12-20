@@ -714,7 +714,8 @@ service's real dependencies (`requirements.txt`/`package.json`) and running
 only the subset of tests that need no real Postgres/Redis/SMTP/network
 (the mocked `unittest`-style files; `mcpsrv` runs its 12 mocked tool
 tests; `ingestor` runs its four mocked files including the poll-cycle
-scheduler tests; `web` runs a static `npm run build` since there's no JS
+scheduler tests; `web` runs a static `npm run build` on Node 26, matching
+`web/Dockerfile`, since there's no JS
 unit suite yet).
 It intentionally does **not** run `integration_test.py`,
 `real_smtp_smoke_test.py`, `mcpsrv/tests/live_check.py`, or anything else
