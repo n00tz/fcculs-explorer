@@ -23,6 +23,8 @@
 # commit's revision label, it skips the rebuild (use --force to rebuild
 # anyway, e.g. after a local Dockerfile-only edit that didn't change the
 # app code).
+# Use --refresh for security maintenance: pull bases and bypass layer caches
+# so OS upgrades and dependency resolution run even without a source change.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,17 +34,22 @@ cd "$REPO_DIR"
 FORCE=0
 NO_PULL=0
 NO_RESTART=0
+REFRESH=0
 for arg in "$@"; do
   case "$arg" in
     --force) FORCE=1 ;;
+    --refresh) FORCE=1; REFRESH=1 ;;
     --no-pull) NO_PULL=1 ;;
     --no-restart) NO_RESTART=1 ;;
     -h|--help)
       cat <<'USAGE'
-Usage: deploy/update.sh [--force] [--no-pull] [--no-restart]
+Usage: deploy/update.sh [--force] [--refresh] [--no-pull] [--no-restart]
 
   --force       Rebuild images even if HEAD didn't move (e.g. after editing
                 a Dockerfile without an app-code commit).
+  --refresh     Force a rebuild with fresh upstream bases and no build cache,
+                re-resolving dependencies within the manifests' constraints.
+                Does not upgrade/restart Postgres or Redis images.
   --no-pull     Skip `git pull`; rebuild/deploy whatever is already checked
                 out (useful for testing a local, uncommitted change).
   --no-restart  Build and label the images but don't touch systemd units
@@ -133,10 +140,16 @@ echo "Building images from commit $AFTER_SHA ($SHORT_SHA)..."
 
 build_image() { # build_image <context-dir> <image-ref> [extra "--build-context name=path" args...]
   local context="$1" image_ref="$2" repo
+  local -a cache_args=()
   shift 2
+  if [[ "$REFRESH" -eq 1 ]]; then
+    cache_args+=(--no-cache)
+  fi
   repo="$(img_repo "$image_ref")"
   echo "--- building $repo (context: $context) ---"
   podman build \
+    --pull=always \
+    "${cache_args[@]}" \
     --label "org.opencontainers.image.revision=$AFTER_SHA" \
     --label "org.opencontainers.image.version=$SHORT_SHA" \
     --label "org.opencontainers.image.created=$BUILD_DATE" \

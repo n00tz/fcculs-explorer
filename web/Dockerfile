@@ -22,6 +22,8 @@ RUN npm run build
 
 FROM docker.io/library/caddy:2-alpine
 
+RUN apk upgrade --no-cache
+
 COPY --from=build /app/build /srv
 COPY Caddyfile /etc/caddy/Caddyfile
 

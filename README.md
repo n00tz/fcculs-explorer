@@ -426,7 +426,7 @@ bash deploy/update.sh
 ```
 
 This pulls the latest commit (fast-forward only; it refuses to run over a
-dirty working tree), rebuilds `api`, `ingestor`, `notifier`, and `web` from
+dirty working tree), rebuilds `api`, `ingestor`, `notifier`, `mcpsrv`, and `web` from
 that commit, and restarts `fcculs-migrate` (safe/idempotent to re-run) then
 every app unit so the new `:latest` images take effect immediately —
 Quadlet's systemd units always resolve `:latest` at container (re)start, so
@@ -436,7 +436,11 @@ rollback) and carries an `org.opencontainers.image.revision` label with the
 full commit hash, so `podman image inspect --format '{{ index .Labels
 "org.opencontainers.image.revision" }}' localhost/fcculs-api:latest` always
 tells you exactly what's deployed. It's idempotent: re-running when nothing
-changed is a no-op (`--force` overrides). Useful flags: `--no-pull` (rebuild
+changed is a no-op (`--force` overrides). Every build uses `--pull=always`
+for upstream bases. Use `--refresh` for security maintenance: force a
+no-cache rebuild even at the same commit, re-running OS upgrades and
+resolving current dependencies within the manifests' constraints.
+Useful flags: `--no-pull` (rebuild
 whatever's checked out, e.g. to test an uncommitted change), `--no-restart`
 (build/tag only). To roll back, re-tag an older `:<short-sha>` image as
 `:latest` and restart that unit (the script prints the exact command at the
@@ -719,15 +723,45 @@ needing live infrastructure — those stay part of the manual
 are still required before considering any change done; CI complements that
 process, it doesn't replace it.
 
+### Refreshing images for security maintenance
+
+```bash
+bash deploy/update.sh --refresh --no-restart
+# Run disposable integration tests and scan the candidate images locally.
+# Then restart app units after verification, or rerun update.sh --force.
+```
+
+Python runtime images apply Debian package upgrades and update Python
+packaging tools during the build; the web runtime applies Alpine package
+upgrades. `--refresh` bypasses cached installation layers, not just the
+cached base image. Web dependencies are resolved during the Node build
+stage; only static assets and Caddy ship in the final web image.
+
+This command does **not** refresh or restart infrastructure. Pull current
+`postgres:16-alpine` and `redis:7-alpine` images separately, take and
+verify a database backup, then restart their Quadlet units and the app
+units in dependency order during a maintenance window. Keep their
+existing major versions and data volumes; a database major-version
+upgrade requires a separate migration. Refresh any host-managed proxy
+image separately too.
+
+Scan the actual resulting images using a current vulnerability database.
+Fresh tags and successful tests do not mean zero vulnerabilities:
+official upstream images may retain known findings without fixes, and
+compiled helpers or vendored metadata need contextual review. Retain
+scan reports and rollback image IDs/tags; do not silently suppress
+remaining findings.
+Save the previous image IDs or separate rollback tags before a
+same-commit refresh: it also replaces that commit's short-SHA image tags.
+
 **Dependabot (`.github/dependabot.yml`)** checks weekly for updates to
 each service's Python (`api`/`notifier`/`ingestor`/`mcpsrv`) and npm
-(`web`) dependencies, plus each service's Dockerfile base image (so a
-floating tag like `python:3.14-slim`/`node:26-slim`/`postgres:16-alpine`/
-`redis:7-alpine`/`caddy:2-alpine` gets flagged when a new upstream
-patch/security release lands — a locally cached image won't surface
-that on its own). Dependabot PRs are **not** auto-merged: review and
+(`web`) dependencies, plus each service's Dockerfile base-image
+references. This does not guarantee a notification when a mutable tag
+gets rebuilt with the same name; periodically refresh and scan the
+images too. Dependabot PRs are **not** auto-merged: review and
 merge them the same way as any other change, then run
-`deploy/update.sh --force` and smoke-test the result on production
+`deploy/update.sh --refresh` and smoke-test the result on production
 before trusting a dependency/base-image bump — this is especially
 important for base-image bumps, which can carry OS-level behavior
 changes that a plain code review won't catch.
