@@ -214,6 +214,7 @@ jobs:
         with:
           # Match web/Dockerfile's Node 26 build stage.
           node-version: "26"
+          check-latest: true
           cache: npm
           cache-dependency-path: web/package.json
 
