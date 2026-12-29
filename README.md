@@ -715,8 +715,9 @@ only the subset of tests that need no real Postgres/Redis/SMTP/network
 (the mocked `unittest`-style files; `mcpsrv` runs its 12 mocked tool
 tests; `ingestor` runs its four mocked files including the poll-cycle
 scheduler tests; `web` runs a static `npm run build` on the latest Node 26
-patch (`check-latest: true`), matching `web/Dockerfile`'s release line, since there's no JS
-unit suite yet).
+patch (`check-latest: true`), matching `web/Dockerfile`'s release line, then
+`node tests/smoke.mjs`, which loads every route in headless Chrome to catch
+client-side crashes a successful build misses; there's no JS unit suite yet).
 It intentionally does **not** run `integration_test.py`,
 `real_smtp_smoke_test.py`, `mcpsrv/tests/live_check.py`, or anything else
 needing live infrastructure — those stay part of the manual

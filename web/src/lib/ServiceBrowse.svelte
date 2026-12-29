@@ -10,7 +10,7 @@
 	 */
 	import { get } from '$lib/api.js';
 	import { onMount } from 'svelte';
-	import { page as pageStore } from '$app/stores';
+	import { page as pageStore } from '$lib/page.js';
 	import { fieldHelp, describeCode } from '$lib/fieldDefs.js';
 	import CodeValue from '$lib/CodeValue.svelte';
 	import Pagination from '$lib/Pagination.svelte';

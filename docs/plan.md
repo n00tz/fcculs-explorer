@@ -3633,3 +3633,18 @@ README and architecture now distinguish app refreshes from infrastructure
 patch updates, explain cache behavior and backup/rollback requirements,
 and correct the claim that Dependabot always detects mutable-tag rebuilds.
 
+### SvelteKit 3 runtime regression: "500 Internal Error" on most pages
+
+The SvelteKit 3 upgrade above broke the live site: `$app/stores` no longer
+exists, `vite build` still succeeds, and the browser throws
+`app_stores_removed`. Callsign, tower and FRN detail pages, browse pages,
+watches and the email sign-in callback all failed, while every HTTP request
+still returned 200. The browser verification recorded above did not catch
+this and should not be relied on.
+
+Added `web/src/lib/page.js`, a `toStore()` wrapper over `$app/state` so the
+legacy-reactivity components keep tracking route changes. Added
+`web/tests/smoke.mjs`, which loads each route of the built SPA in headless
+Chrome against a 404 API stub, and runs it in the CI `web` job. It fails 11
+routes on the broken code and passes all 17 with the fix.
+

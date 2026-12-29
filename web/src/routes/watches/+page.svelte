@@ -1,7 +1,7 @@
 <script>
 	import { get, post, del } from '$lib/api.js';
 	import { onMount } from 'svelte';
-	import { page as pageStore } from '$app/stores';
+	import { page as pageStore } from '$lib/page.js';
 
 	let user = null;
 	let channels = [];

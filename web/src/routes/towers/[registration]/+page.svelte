@@ -1,5 +1,5 @@
 <script>
-	import { page } from '$app/stores';
+	import { page } from '$lib/page.js';
 	import { get } from '$lib/api.js';
 	import { onMount } from 'svelte';
 	import { user } from '$lib/auth.js';

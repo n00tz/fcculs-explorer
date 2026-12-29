@@ -225,3 +225,9 @@ jobs:
       - name: Build (static Vite/SvelteKit build, no backend required)
         working-directory: web
         run: npm run build
+
+      # A successful build can still crash in the browser (removed runtime
+      # APIs only throw there), so load each route in the runner's Chrome.
+      - name: Browser smoke test
+        working-directory: web
+        run: node tests/smoke.mjs
