@@ -15,6 +15,37 @@ from app.senders.base import SendError
 
 
 class TestRenderMessage(unittest.TestCase):
+    def test_sms_identifies_watch_and_includes_change_details(self):
+        event = {
+            "field_name": "license_status", "old_value": "A", "new_value": "E",
+            "effective_date": "2026-12-20",
+        }
+        for kind, value, label in [
+            ("callsign", "KM4TYD", "Callsign"),
+            ("frn", "0025587155", "FRN"),
+            ("uls_id", "232195", "ULS ID"),
+            ("asr_registration_number", "1234567", "ASR"),
+        ]:
+            with self.subTest(kind=kind):
+                subject, body = render_message(
+                    {"subject_type": kind, "subject_value": value}, event, "email_to_sms"
+                )
+                self.assertEqual(subject, f"{label}:{value}")
+                self.assertEqual(body, "license_status: A -> E; effective 2026-12-20")
+                self.assertLessEqual(len(subject) + 1 + len(body), 140)
+
+    def test_sms_new_record_keeps_new_identifier(self):
+        for field in ["license_granted", "tower_registered", "gmrs_license_granted",
+                      "aircraft_license_granted", "ship_license_granted"]:
+            with self.subTest(field=field):
+                subject, body = render_message(
+                    {"subject_type": "frn", "subject_value": "0025587155"},
+                    {"field_name": field, "new_value": "KM4TYD", "effective_date": "2026-12-20"},
+                    "email_to_sms",
+                )
+                self.assertEqual(subject, "FRN:0025587155")
+                self.assertEqual(body, "New record: KM4TYD; effective 2026-12-20")
+
     def test_renders_expected_fields(self):
         watch = {"subject_type": "callsign", "subject_value": "KM4TYD"}
         change_event = {
@@ -69,8 +100,9 @@ class TestRenderTestMessage(unittest.TestCase):
     def test_email_to_sms_body_is_short(self):
         # email_to_sms's own sender hard-truncates to 140 chars regardless,
         # but the rendered test body should already respect that limit.
-        _, body = render_test_message("email_to_sms")
-        self.assertLessEqual(len(body), 190)
+        subject, body = render_test_message("email_to_sms")
+        self.assertEqual(subject, "FCC ULS:TEST")
+        self.assertLessEqual(len(subject) + 1 + len(body), 140)
 
     def test_unknown_channel_type_falls_back_to_default_limit(self):
         subject, body = render_test_message("some_future_channel_type")
@@ -122,7 +154,33 @@ class TestEmailToSmsSender(unittest.TestCase):
             )
             args, kwargs = mock_send.call_args
             self.assertEqual(args[0]["email"], "5551234567@vtext.com")
-            self.assertEqual(kwargs["body"], "Body line"[:140])
+            self.assertEqual(kwargs["subject"], "Subject")
+            self.assertEqual(kwargs["body"], "Body line more")
+
+    def test_caps_subject_and_body_together_without_dropping_subject(self):
+        for subject, body in [
+            ("Callsign:KM4TYD", "field: " + "x" * 300),
+            ("FRN:0025587155", "New record: KM4TYD\n" + "x" * 300),
+            ("x" * 300, "y" * 300),
+            (" \r\n ", ""),
+        ]:
+            with self.subTest(subject=subject):
+                with patch("app.senders.email_to_sms.send_smtp") as send:
+                    send_email_to_sms({"address": "custom@sms.example"}, subject, body)
+                    sent = send.call_args.kwargs
+                    self.assertTrue(sent["subject"])
+                    self.assertTrue(sent["body"])
+                    self.assertLessEqual(len(sent["subject"]) + 1 + len(sent["body"]), 140)
+                    self.assertNotIn("\n", sent["subject"])
+                    if len(body) > 140:
+                        self.assertTrue(sent["body"].endswith("..."))
+
+    def test_exact_budget_is_not_truncated(self):
+        subject = "FRN:0025587155"
+        body = "x" * (140 - len(subject) - 1)
+        with patch("app.senders.email_to_sms.send_smtp") as send:
+            send_email_to_sms({"address": "custom@sms.example"}, subject, body)
+            self.assertEqual(send.call_args.kwargs["body"], body)
 
     def test_uses_explicit_address(self):
         with patch("app.senders.email_to_sms.send_smtp") as mock_send:

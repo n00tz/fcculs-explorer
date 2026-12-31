@@ -3561,3 +3561,90 @@ container. Public `/login` returned 200 and unauthenticated `/api/auth/me`
 returned the expected 401. Existing emails are unchanged; users must
 request a fresh sign-in link.
 
+### 2026-12-20 — compact SMS gateway alerts with identifying subjects
+
+The email-to-SMS sender previously blanked the subject and kept only the
+first line of the verbose alert, discarding the changed field and values.
+Added SMS-specific rendering selected by the delivery's channel type:
+subjects identify the watch (`Callsign:KM4TYD`, `FRN:0025587155`, or ULS
+ID/ASR), while the body includes the change or new identifier and effective
+date. Other channel formats are unchanged. The sender normalizes
+whitespace, supplies a nonblank fallback subject, and budgets subject
+plus body and one separator within 140 characters, marking any shortened
+body with ASCII `...`. Test sends now use a compact message and
+`FCC ULS:TEST`.
+
+All 33 notifier unit tests passed; the disposable Postgres/Redis
+integration suite passed with new real SMTP capture assertions for
+callsign changes, FRN new-record alerts, test sends, the combined length
+budget, and sent delivery status. No external email/SMS recipients were
+used by these tests. README and user-guide describe the compact format
+and carrier-added overhead caveat.
+
+### 2026-12-20 — refresh container bases and verify current compatible stack
+
+The deploy script had reused locally cached upstream bases fetched months
+earlier; rebuilding application code did not refresh those bases or cached
+dependency-install layers. Added `--pull=always` to builds and a
+`--refresh` option that forces a no-cache rebuild even at the same commit.
+Python Dockerfiles apply Debian package updates and upgrade pip,
+setuptools, and wheel before installing dependencies; the web runtime
+applies Alpine package upgrades.
+
+Pulled current compatible Python 3.14, Node 26, Caddy 2, Postgres 16,
+Redis 7, and HAProxy 3.0 images. Current upstream versions verified:
+Python 3.14.11, Node 26.15.1, Caddy 2.11.9, Postgres 16.16,
+Redis 7.4.12, HAProxy 3.0.33. Retained previous running images under
+`pre-refresh-20261220` rollback tags and took a new database backup
+(356 MB compressed), verified with `gzip -t`, without pruning old backups.
+Database/queue major versions and data volumes remain unchanged.
+
+The full npm audit found an advisory affecting SvelteKit 2 with no fix in
+that major. Updated to SvelteKit 3.5.3 and static adapter 4.0.1, migrated
+configuration into the Vite plugin, and retained the supported `$lib`
+alias for existing imports. The application remains a static SPA served
+by Caddy, with no Node server in production. npm audit then reported zero
+vulnerabilities, and the full web image build succeeded.
+
+All four disposable service integration suites passed with current
+dependencies and Postgres/Redis images. API fixtures had aged out of the
+New Hams window; replaced only those celebration fixture dates with
+relative dates so the compatibility test remains meaningful year-round.
+Additional tests in actual refreshed runtime images passed: API 37
+mocked tests (Redis tests also passed in the full 41-test integration
+runner), ingestor 102, notifier 33, MCP 12. All four images passed
+`pip check`. Browser verification against a disposable web container
+and the live read-only API covered home, amateur browse/detail, towers,
+FRN identity, login, watches, help, and admin with no runtime exceptions.
+
+Scanned the actual application and infrastructure images locally with
+Trivy 0.77 and a current vulnerability database, retaining JSON reports
+in `/tmp/fcculs-image-audit-20261220` on the host. Refreshing removed all
+critical findings from the five application images, but residual
+high/medium findings remain in upstream Debian/Alpine packages and
+Caddy's compiled Go dependencies. The current official Postgres image
+still has a critical Go-standard-library finding in its `gosu` privilege
+drop helper, not the database engine. Setuptools 70.3.0 is also reported
+through bundled/vendored metadata despite the installed runtime
+distribution being 84.2.1. No scanner suppressions were added; these
+reports must not be presented as a clean security certification.
+
+README and architecture now distinguish app refreshes from infrastructure
+patch updates, explain cache behavior and backup/rollback requirements,
+and correct the claim that Dependabot always detects mutable-tag rebuilds.
+
+### SvelteKit 3 runtime regression: "500 Internal Error" on most pages
+
+The SvelteKit 3 upgrade above broke the live site: `$app/stores` no longer
+exists, `vite build` still succeeds, and the browser throws
+`app_stores_removed`. Callsign, tower and FRN detail pages, browse pages,
+watches and the email sign-in callback all failed, while every HTTP request
+still returned 200. The browser verification recorded above did not catch
+this and should not be relied on.
+
+Added `web/src/lib/page.js`, a `toStore()` wrapper over `$app/state` so the
+legacy-reactivity components keep tracking route changes. Added
+`web/tests/smoke.mjs`, which loads each route of the built SPA in headless
+Chrome against a 404 API stub, and runs it in the CI `web` job. It fails 11
+routes on the broken code and passes all 17 with the fix.
+

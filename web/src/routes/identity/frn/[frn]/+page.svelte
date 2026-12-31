@@ -1,5 +1,5 @@
 <script>
-	import { page } from '$app/stores';
+	import { page } from '$lib/page.js';
 	import { get } from '$lib/api.js';
 	import { onMount } from 'svelte';
 	import { serviceRoute } from '$lib/personalServices.js';

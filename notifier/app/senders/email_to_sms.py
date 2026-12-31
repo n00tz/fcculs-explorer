@@ -53,6 +53,10 @@ def send_email_to_sms(config: dict, subject: str, body: str) -> None:
             )
         address = f"{phone}@{gateway}"
 
-    # SMS gateways truncate aggressively; keep the body short and drop the subject line.
-    short_body = body.strip().splitlines()[0] if body.strip() else subject
-    send_smtp({"email": address}, subject="", body=short_body[:140])
+    # Gateways may prepend the subject to the text, so budget for both.
+    short_subject = (" ".join(subject.split()) or "FCC ULS")[:60]
+    short_body = " ".join(body.split()) or short_subject
+    budget = 140 - len(short_subject) - 1
+    if len(short_body) > budget:
+        short_body = short_body[:budget - 3] + "..."
+    send_smtp({"email": address}, subject=short_subject, body=short_body)

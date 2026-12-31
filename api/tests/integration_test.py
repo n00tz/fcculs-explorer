@@ -6,6 +6,7 @@ separate uvicorn process needed).
 """
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, "/app")
 
@@ -73,7 +74,7 @@ VALUES ('amateur_license', 'N0OTZ', '232195', 'license_status', 'A', 'E', 'l_am_
 -- (must be excluded from the celebration feed despite also being a
 -- synthetic license_granted event).
 INSERT INTO amat_hd (unique_system_identifier, call_sign, license_status, grant_date, expired_date)
-VALUES (500001, 'KJ4TEST1', 'A', '2026-09-05', '2036-09-05');
+VALUES (500001, 'KJ4TEST1', 'A', CURRENT_DATE - 3, CURRENT_DATE + 3650);
 INSERT INTO amat_en (unique_system_identifier, call_sign, entity_name, frn, state, city, street_address, applicant_type_code)
 VALUES (500001, 'KJ4TEST1', 'NEWHAM, TEST A', '0005550001', 'GA', 'RINGGOLD', '1 New Ham Way', 'I');
 -- Deliberately Amateur Extra, not Technician: a first-time licensee can
@@ -82,21 +83,21 @@ VALUES (500001, 'KJ4TEST1', 'NEWHAM, TEST A', '0005550001', 'GA', 'RINGGOLD', '1
 INSERT INTO amat_am (unique_system_identifier, callsign, operator_class, group_code)
 VALUES (500001, 'KJ4TEST1', 'E', 'A');
 INSERT INTO change_events (subject_type, subject_key, uls_system_id, field_name, old_value, new_value, source_file, effective_date, frn, is_new_operator)
-VALUES ('amateur_license', 'KJ4TEST1', '500001', 'license_granted', NULL, 'KJ4TEST1', 'l_am_wed.zip', '2026-09-05', '0005550001', TRUE);
+VALUES ('amateur_license', 'KJ4TEST1', '500001', 'license_granted', NULL, 'KJ4TEST1', 'l_am_wed.zip', CURRENT_DATE - 3, '0005550001', TRUE);
 
 INSERT INTO amat_hd (unique_system_identifier, call_sign, license_status, grant_date, expired_date)
-VALUES (500002, 'W4TESTCLUB', 'A', '2026-09-06', '2036-09-06');
+VALUES (500002, 'W4TESTCLUB', 'A', CURRENT_DATE - 2, CURRENT_DATE + 3650);
 INSERT INTO amat_en (unique_system_identifier, call_sign, entity_name, frn, state, city, street_address, applicant_type_code)
 VALUES (500002, 'W4TESTCLUB', 'TEST AMATEUR RADIO CLUB', '0005550002', 'GA', 'RINGGOLD', '2 New Ham Way', 'B');
 INSERT INTO change_events (subject_type, subject_key, uls_system_id, field_name, old_value, new_value, source_file, effective_date, frn, is_new_operator)
-VALUES ('amateur_license', 'W4TESTCLUB', '500002', 'license_granted', NULL, 'W4TESTCLUB', 'l_am_thu.zip', '2026-09-06', '0005550002', TRUE);
+VALUES ('amateur_license', 'W4TESTCLUB', '500002', 'license_granted', NULL, 'W4TESTCLUB', 'l_am_thu.zip', CURRENT_DATE - 2, '0005550002', TRUE);
 
 INSERT INTO amat_hd (unique_system_identifier, call_sign, license_status, grant_date, expired_date)
-VALUES (500003, 'KJ4TEST2', 'A', '2026-09-07', '2036-09-07');
+VALUES (500003, 'KJ4TEST2', 'A', CURRENT_DATE - 1, CURRENT_DATE + 3650);
 INSERT INTO amat_en (unique_system_identifier, call_sign, entity_name, frn, state, city, street_address, applicant_type_code)
 VALUES (500003, 'KJ4TEST2', 'NEWHAM, TEST A', '0005550001', 'GA', 'RINGGOLD', '1 New Ham Way', 'I');
 INSERT INTO change_events (subject_type, subject_key, uls_system_id, field_name, old_value, new_value, source_file, effective_date, frn, is_new_operator)
-VALUES ('amateur_license', 'KJ4TEST2', '500003', 'license_granted', NULL, 'KJ4TEST2', 'l_am_fri.zip', '2026-09-07', '0005550001', FALSE);
+VALUES ('amateur_license', 'KJ4TEST2', '500003', 'license_granted', NULL, 'KJ4TEST2', 'l_am_fri.zip', CURRENT_DATE - 1, '0005550001', FALSE);
 
 -- === Personal radio services: GMRS, Aircraft, Ship ===
 -- The GMRS licence deliberately reuses N0OTZ's FRN (0001112223): holding
@@ -245,7 +246,9 @@ def main():
         assert call_signs == {"KJ4TEST1", "W4TESTCLUB"}, call_signs
         by_call = {item["call_sign"]: item for item in nh["items"]}
         assert by_call["KJ4TEST1"]["applicant_type"] == "individual"
-        assert by_call["KJ4TEST1"]["grant_date"] == "2026-09-05"
+        assert by_call["KJ4TEST1"]["grant_date"] == (
+            datetime.now(timezone.utc).date() - timedelta(days=3)
+        ).isoformat()
         # A first-time licensee who tested straight into Amateur Extra --
         # ~10% of real new hams start above Technician, so the class must be
         # carried through rather than assumed.

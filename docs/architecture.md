@@ -885,7 +885,7 @@ flowchart TD
     pull -->|"yes"| rev
     git --> rev["rev = current commit SHA"]
 
-    rev --> force{"--force?"}
+    rev --> force{"--force or --refresh?"}
     force -->|"yes"| build
     force -->|"no"| check["Read org.opencontainers.image.revision<br/>label from <b>all five</b> images:<br/>api, ingestor, notifier, mcp, web"]
 
@@ -893,7 +893,7 @@ flowchart TD
     allmatch -->|"yes"| skip(["Already up to date.<br/>Nothing to do."])
     allmatch -->|"no — even one stale<br/>or never built"| build
 
-    build["Build each image,<br/>labelled with rev"] --> webnote["<b>web</b> also needs<br/>--build-context docs=./docs<br/>for the in-app /help page"]
+    build["Build each image with --pull=always,<br/>--no-cache when --refresh,<br/>labelled with rev"] --> webnote["<b>web</b> also needs<br/>--build-context docs=./docs<br/>for the in-app /help page"]
     webnote --> tag["Tag :latest and :short-sha"]
     tag --> restart{"--no-restart?"}
     restart -->|"yes"| doneb(["Images built,<br/>units untouched"])
@@ -906,6 +906,14 @@ failure partway through can leave `api` correctly labelled while `web` is
 stale. Checking only `api` (the original behaviour) made a retry report
 "Already up to date" and leave a never-successfully-built image in place
 indefinitely. See `docs/plan.md`'s Progress Log.
+
+**Security refresh.** `--refresh` forces a no-cache rebuild at the same
+commit, re-running Debian/Alpine package upgrades and dependency
+resolution with current upstream bases. It does not pull or restart
+Postgres, Redis, or host-managed proxy images; update those separately,
+with a verified backup and compatibility checks. The web build uses
+SvelteKit 3's Vite-plugin configuration with the static adapter;
+production still runs Caddy only, not a Node/SvelteKit server.
 
 ---
 

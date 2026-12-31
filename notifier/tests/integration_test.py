@@ -6,8 +6,11 @@ match -> enqueue -> send -> mark-sent pipeline, plus idempotency of
 re-running the matcher.
 """
 import http.server
+from email import policy
+from email.parser import BytesParser
 import json
 import os
+import socketserver
 import sys
 import threading
 import time
@@ -24,10 +27,31 @@ from rq import Queue, Worker
 from app import dispatch
 from app.db import get_connection
 from app.jobs import send_test_message
+from app.config import settings
 
 DSN = os.environ["FCCULS_DATABASE_URL"]
 
 received_requests = []
+received_emails = []
+
+
+class SmtpCaptureHandler(socketserver.StreamRequestHandler):
+    def handle(self):
+        self.wfile.write(b"220 localhost test SMTP\r\n")
+        while line := self.rfile.readline():
+            command = line.split(b" ", 1)[0].strip().upper()
+            if command == b"DATA":
+                self.wfile.write(b"354 Send message\r\n")
+                data = []
+                while (line := self.rfile.readline()) not in (b".\r\n", b""):
+                    data.append(line[1:] if line.startswith(b"..") else line)
+                received_emails.append(BytesParser(policy=policy.default).parsebytes(b"".join(data)))
+                self.wfile.write(b"250 Accepted\r\n")
+            elif command == b"QUIT":
+                self.wfile.write(b"221 Bye\r\n")
+                return
+            else:
+                self.wfile.write(b"250 OK\r\n")
 
 
 class CaptureHandler(http.server.BaseHTTPRequestHandler):
@@ -146,8 +170,69 @@ def main():
     print("send_test_message() marks is_verified OK")
 
     check_service_scoped_matching(channel_id)
+    check_sms_delivery(channel_id)
 
     print("ALL NOTIFIER INTEGRATION CHECKS PASSED")
+
+
+def check_sms_delivery(channel_id: int):
+    """Real DB/queue/worker/SMTP delivery, with no external mail relay."""
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), SmtpCaptureHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    original = (settings.smtp_host, settings.smtp_port, settings.smtp_use_tls, settings.smtp_user)
+    settings.smtp_host, settings.smtp_port = server.server_address
+    settings.smtp_use_tls, settings.smtp_user = False, None
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id FROM notification_channels WHERE id = %s", (channel_id,))
+            user_id = cur.fetchone()["user_id"]
+            cur.execute(
+                """INSERT INTO notification_channels (user_id, channel_type, label, config)
+                   VALUES (%s, 'email_to_sms', 'SMS integration', %s) RETURNING id""",
+                (user_id, json.dumps({"address": "capture@sms.example"})),
+            )
+            sms_channel_id = cur.fetchone()["id"]
+            cur.execute(
+                """INSERT INTO watches (user_id, subject_type, subject_value, channel_id)
+                   VALUES (%s, 'callsign', 'KM4TYD', %s),
+                          (%s, 'frn', '0025587155', %s)""",
+                (user_id, sms_channel_id, user_id, sms_channel_id),
+            )
+            cur.execute(
+                """INSERT INTO change_events (subject_type, subject_key, frn, field_name,
+                                              new_value, source_file, effective_date)
+                   VALUES ('amateur_license', 'KM4XYZ', '0025587155', 'license_granted',
+                           'KM4XYZ', 'l_am_mon.zip', '2026-12-20')"""
+            )
+        conn.commit()
+        dispatch.run_once()
+        redis_conn = Redis.from_url(os.environ["FCCULS_REDIS_URL"])
+        Worker([Queue("fcculs-notifications", connection=redis_conn)],
+               connection=redis_conn).work(burst=True)
+        send_test_message(sms_channel_id)
+        assert len(received_emails) == 3, received_emails
+        bodies = {str(msg["Subject"]): msg.get_content().strip() for msg in received_emails}
+        assert "license_status: A -> E" in bodies["Callsign:KM4TYD"], bodies
+        assert "New record: KM4XYZ" in bodies["FRN:0025587155"], bodies
+        assert "TEST" in bodies["FCC ULS:TEST"], bodies
+        for subject, body in bodies.items():
+            assert len(subject) + 1 + len(body) <= 140, (subject, body)
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT nd.status FROM notification_deliveries nd
+                   JOIN watches w ON w.id = nd.watch_id WHERE w.channel_id = %s""",
+                (sms_channel_id,),
+            )
+            deliveries = cur.fetchall()
+        assert len(deliveries) == 2 and all(row["status"] == "sent" for row in deliveries), deliveries
+        print("SMS real SMTP delivery OK: Callsign/FRN subjects, change details, 140-character budget, test send")
+    finally:
+        settings.smtp_host, settings.smtp_port, settings.smtp_use_tls, settings.smtp_user = original
+        conn.close()
+        server.shutdown()
+        server.server_close()
 
 
 def check_service_scoped_matching(channel_id: int):
