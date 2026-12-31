@@ -38,12 +38,12 @@ for migration in $(ls /tmp/db_migrations/*.sql | sort); do
     -f "/tmp/db_migrations/$name"
 done
 
-echo "=== Running notifier unit + integration tests in python:3.12-slim ==="
+echo "=== Running notifier unit + integration tests in python:3.15-slim ==="
 podman run --rm --pod fcculs-notifier-itest \
   -v /tmp/notifier_full:/app:Z \
   -e FCCULS_DATABASE_URL=postgresql://postgres:test@localhost:5432/fcculs_test \
   -e FCCULS_REDIS_URL=redis://localhost:6379/0 \
-  docker.io/library/python:3.12-slim \
+  docker.io/library/python:3.15-slim \
   bash -c "pip install --quiet -r /app/requirements.txt && cd /app && python3 -m unittest discover -s tests -p 'test_*.py' -v && python3 tests/integration_test.py"
 
 echo "=== Cleaning up ==="

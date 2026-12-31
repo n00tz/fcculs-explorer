@@ -98,7 +98,7 @@ services:
       FCCULS_DATABASE_URL: postgresql://${POSTGRES_USER:-fcculs}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-fcculs}
       FCCULS_INGEST_POLL_MINUTES: ${INGEST_POLL_MINUTES:-15}
       FCCULS_INGEST_FULL_SWEEP_MINUTES: ${INGEST_FULL_SWEEP_MINUTES:-60}
-    # Default CMD (see Dockerfile) runs the APScheduler daily-cron process.
+    # Default CMD (see Dockerfile) runs the APScheduler interval poller.
     # For the very first deployment, run a one-off bootstrap load instead:
     #   podman compose run --rm ingestor python scheduler.py --bootstrap
 

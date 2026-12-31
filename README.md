@@ -24,43 +24,46 @@ or the MCP assistant tools) rather than deploy or administer it? See
 
 | Concern | Choice |
 |---|---|
-| API | Python 3.14 + FastAPI |
+| API | Python 3.15 + FastAPI |
 | Database | PostgreSQL 16 (`pg_trgm` search) |
 | Cache/Queue | Redis 7 + RQ |
 | Scheduler | APScheduler (inside the `ingestor` container) |
 | Frontend | SvelteKit, static-adapter SPA build |
 | Reverse proxy / static server | Caddy |
 | Auth | Passwordless magic-link email, signed session cookies |
-| MCP server | Python 3.14 + official `mcp` SDK, read-only tools at `/mcp` |
+| MCP server | Python 3.15 + official `mcp` SDK, read-only tools at `/mcp` |
 | Deployment | Rootless Podman + `podman compose` / `docker compose` |
 
 ## Software Bill of Materials
 
 The table above names the architectural choices; this is the actual
-dependency manifest, kept here (rather than only in each service's
-lockfile) so a reviewer or auditor doesn't have to open six different
+dependency-manifest summary, kept here so a reviewer or auditor doesn't
+have to open six different
 files to see everything the app pulls in. Update this section whenever a
 `requirements.txt`/`package.json`/base-image tag changes (Dependabot PRs
 bump these regularly — see Development / Testing Methodology below).
+These are version constraints, not a complete resolved artifact SBOM:
+transitive dependencies and mutable base tags must be inventoried from
+the actual built images.
 
 **Container base images** (see each service's `Dockerfile`; version drift
 is tracked automatically by `.github/dependabot.yml`'s `docker` entries):
 
 | Image | Used by |
 |---|---|
-| `python:3.14-slim` | `api`, `ingestor`, `notifier`, `mcpsrv` |
+| `python:3.15-slim` | `api`, `ingestor`, `notifier`, `mcpsrv` |
 | `node:26-slim` (build stage only) | `web` |
 | `caddy:2-alpine` (runtime stage) | `web` |
 | `postgres:16-alpine` | `postgres` service (`compose.yaml`) |
 | `redis:7-alpine` | `redis` service (`compose.yaml`) |
 
 **`api/requirements.txt`** — FastAPI backend:
-`fastapi==0.141.*`, `uvicorn[standard]==0.52.*`, `psycopg[binary]==3.3.*`,
+`fastapi==0.165.*`, `uvicorn[standard]==0.58.*`, `psycopg[binary]==3.3.*`,
 `psycopg-pool==3.3.*`, `pydantic-settings==2.*`, `email-validator==2.*`,
-`itsdangerous==2.*`, `aiosmtplib==5.*`, `httpx==0.28.*`, `redis==8.*`,
-`rq==2.*`, `pytest==9.*`, `pytest-asyncio==1.4.*`
+`itsdangerous==2.*`, `aiosmtplib==5.*`, `httpx==0.29.*`, `redis==8.*`,
+`rq==3.*`, `pytest==9.*`, `pytest-asyncio==1.5.*`
 
-`fastapi` also pulls in `starlette` transitively (currently 1.6.0), which
+`fastapi` also pulls in `starlette` transitively (not pinned separately), which
 is what actually provides the CORS/session middleware the security
 hardening relies on — worth knowing when reviewing a FastAPI bump, since
 a major `starlette` change can arrive without appearing in any
@@ -73,16 +76,16 @@ across a container boundary. The two drifted apart once already (api on
 `rq==1.*` while notifier was on `rq==2.12.*`); bump them together.
 
 **`ingestor/requirements.txt`** — FCC file downloader/parser + scheduler:
-`httpx>=0.28.1`, `psycopg[binary]>=3.3.5`, `apscheduler>=3.11.3`, `pytest>=9.1.1`
+`httpx>=0.29.0`, `psycopg[binary]>=3.3.10`, `apscheduler>=3.11.3`, `pytest>=9.2.0`
 
 **`notifier/requirements.txt`** — RQ worker + delivery senders:
-`psycopg[binary]==3.3.*`, `rq==2.12.*`, `redis==8.*`, `httpx==0.28.*`,
+`psycopg[binary]==3.3.*`, `rq==3.1.*`, `redis==8.*`, `httpx==0.29.*`,
 `pytest==9.*`
 
 **`mcpsrv/requirements.txt`** — MCP server (read-only tools for MCP
-clients): `mcp==2.2.*`, `httpx2==2.12.*`, `uvicorn[standard]==0.52.*`
+clients): `mcp==2.4.*`, `httpx2==2.18.*`, `uvicorn[standard]==0.58.*`
 
-This is the one service that does **not** use `httpx==0.28.*` like the
+This is the one service that does **not** use `httpx` like the
 rest of the stack. The MCP SDK requires `httpx2` — Pydantic's
 continuation of `httpx` under a new distribution *and* a new import name
 (`import httpx2`) — so this service uses that instead of shipping two
@@ -92,11 +95,11 @@ one package. Note also that `mcp` 2.2 removed `FastMCP`: the server class
 is `mcp.server.mcpserver.MCPServer`, so a major `mcp` bump warrants
 reading the migration notes rather than merging on green CI alone.
 
-**`web/package.json`** — SvelteKit frontend build tooling (build-time
-only; these compile the app but don't ship any code of their own into
-the runtime Caddy image, which serves only the compiled static build
-output):
-`@sveltejs/kit ^2.5.18`, `@sveltejs/adapter-static ^3.0.2`,
+**`web/package.json`** — frontend framework and build dependencies
+(`devDependencies`). Node and build tools stay in the build stage;
+Svelte/SvelteKit client runtime code is bundled into the static browser
+assets served by Caddy:
+`@sveltejs/kit ^3.5.3`, `@sveltejs/adapter-static ^4.0.1`,
 `@sveltejs/vite-plugin-svelte ^7.3.0`, `svelte ^5.57.0`, `vite ^8.2.2`
 
 **`web/package.json`** — client-side runtime dependencies (these *do*
@@ -192,7 +195,8 @@ git clone <this repo> fcculs-explorer && cd fcculs-explorer
 cp .env.example .env
 # Edit .env: set POSTGRES_PASSWORD, SESSION_SECRET (generate with
 # `python -c "import secrets; print(secrets.token_urlsafe(32))"`),
-# PUBLIC_BASE_URL (how users will reach the web UI), and SMTP_* settings.
+# PUBLIC_BASE_URL and CORS_ALLOW_ORIGINS (the public scheme/hostname),
+# and SMTP_* settings (the relay must be reachable from the containers).
 
 podman compose up -d --build
 ```
@@ -201,13 +205,14 @@ This starts, on the Compose default network: `postgres`, `redis`, a
 one-shot `migrate` job (applies every file in `db/*.sql` in order; all
 migrations are idempotent so it's safe to re-run on every `up`), `api`,
 `ingestor` (polls FCC every 15 minutes by default), `notifier-worker` +
-`notifier-dispatch` (one image, two roles), and `web` (the only service
+`notifier-dispatch` (one image, two roles), `mcp` (read-only tools), and
+`web` (the only service
 that publishes a host port, default `8080`, see `PUBLISHED_PORT` in
 `.env`).
 
 ### First-time data load
 
-The `ingestor`'s default command runs the daily-cron scheduler, which
+The `ingestor`'s default command runs the interval-based FCC poller, which
 assumes tables are already populated. For a brand-new database, run a
 one-off bootstrap load of the complete weekly dumps first, then
 immediately catch up on every daily increment published since that
@@ -378,7 +383,7 @@ systemctl --user restart fcculs-api.service       # restart one service
 Unit names: `fcculs-network`, `pgdata-volume`, `redisdata-volume`,
 `fcculs-postgres`, `fcculs-redis`, `fcculs-migrate` (oneshot), `fcculs-api`,
 `fcculs-ingestor`, `fcculs-notifier-worker`, `fcculs-notifier-dispatch`,
-`fcculs-web`. On the shared `fcculs` network, containers resolve each other
+`fcculs-mcp`, `fcculs-web`. On the shared `fcculs` network, containers resolve each other
 by their Compose-matching names (`postgres`, `redis`, `api`), so the
 existing `Caddyfile` (`reverse_proxy api:8000`) works unchanged.
 
@@ -446,9 +451,9 @@ whatever's checked out, e.g. to test an uncommitted change), `--no-restart`
 `:latest` and restart that unit (the script prints the exact command at the
 end of a run).
 
-> [`docs/architecture.md` §12](docs/architecture.md#12-deployment-updatesh)
+> [`docs/architecture.md` §13](docs/architecture.md#13-deployment-updatesh)
 > diagrams this flow, including why the skip-if-unchanged check inspects
-> all four images' revision labels rather than just `api`'s.
+> all five images' revision labels rather than just `api`'s.
 
 ### Backups
 
@@ -619,12 +624,13 @@ separate ops-only role.
 | `TRUST_REQUEST_HOST` | api | Set to `false` to always use `PUBLIC_BASE_URL` instead of deriving the base URL from request headers (default `true`) |
 | `PUBLISHED_PORT` | web | Host port the Caddy/web container is published on |
 | `CORS_ALLOW_ORIGINS` | api | Comma-separated list of origins allowed to make credentialed (cookie-carrying) cross-origin requests to the API; also the allowlist for request-derived email URLs. **Must be the real public hostname(s) users reach the app at** (e.g. your Cloudflare Tunnel domain) — never a wildcard, since browsers respond to a wildcard + credentials combination by letting *any* site ride a signed-in user's or admin's session cookie. Apply `.env` changes using the container recreation or Quadlet re-render/restart steps above; no image rebuild required. Multiple origins: `CORS_ALLOW_ORIGINS=https://a.example,https://b.example` |
-| `RATE_LIMIT_SEARCH_MAX`, `RATE_LIMIT_SEARCH_WINDOW_SECONDS` | api | Per-client-IP rate limit (default 60 requests/60 seconds) applied to the unauthenticated search, browse, detail, new-hams, identity, history, and field-definition endpoints across all five datasets — the app's easiest DoS/cost-abuse surface once exposed to the internet, since they run trigram/filter queries against multi-million-row tables. Change any time by editing `.env` and restarting the `api` service — no rebuild required |
+| `RATE_LIMIT_SEARCH_MAX`, `RATE_LIMIT_SEARCH_WINDOW_SECONDS` | api | Per-client-IP rate limit (default 60 requests/60 seconds) applied to the unauthenticated search, browse, detail, new-hams, identity, history, and field-definition endpoints across all five datasets. Apply `.env` changes using the container recreation or Quadlet re-render/restart steps above; no image rebuild required |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_USE_TLS`, `SMTP_FROM_ADDRESS` | api, notifier | Outbound SMTP relay for magic-links and email/email-to-SMS alerts |
-| `INGEST_POLL_MINUTES` | ingestor | How often to check FCC for newly published daily files (default 15). Replaced the old fixed daily run time: FCC's publication window is irregular (tower ~05:00 UTC, amateur/GMRS ~12:00 UTC, and observed as late as 13:00), so a single daily run meant a late file waited until the *next* day. A poll normally costs **one** conditional HTTP request that returns `304 Not Modified` with no body |
+| `INGEST_POLL_MINUTES` | ingestor, api | How often to check FCC for newly published daily files (default 15); also sets the admin overview's heartbeat thresholds. Replaced the old fixed daily run time: FCC's publication window is irregular (tower ~05:00 UTC, amateur/GMRS ~12:00 UTC, and observed as late as 13:00), so a single daily run meant a late file waited until the *next* day. A poll normally costs **one** conditional HTTP request that returns `304 Not Modified` with no body |
 | `INGEST_FULL_SWEEP_MINUTES` | ingestor | How often to bypass the "nothing changed" fast path and re-check every file directly (default 60). Covers FCC re-publishing an older weekday file without its statically-generated directory listing reflecting it yet |
 | `MAX_DELIVERY_ATTEMPTS` | notifier | Retry cap per notification delivery |
-| `DISPATCH_INTERVAL_SECONDS` | notifier-dispatch | Polling interval for matching new `change_events` to watches |
+| `DISPATCH_INTERVAL_SECONDS` | notifier-dispatch, api | Polling interval for matching new `change_events` to watches (default 60); also sets the admin overview's heartbeat thresholds |
+| `QUEUE_NAME` | api, notifier | Shared Redis/RQ queue (default `fcculs-notifications`). API test sends, dispatcher jobs, and the worker must use the same name |
 | `MCP_DEFAULT_PAGE_SIZE`, `MCP_MAX_PAGE_SIZE` | mcp | Default/maximum results per MCP tool call (default 10/50). Lower than the REST API's own page sizes because tool results are consumed by LLMs with finite context windows |
 | `BACKUP_DIR` | deploy/backup.sh, fcculs-backup.timer | Host directory daily `pg_dump` backups are written to (default `~/fcculs-backups`); override per-run with `FCCULS_BACKUP_DIR` |
 | `BACKUP_RETENTION_DAYS` | deploy/backup.sh, fcculs-backup.timer | Backups older than this are deleted on every backup run (default 3 days); override per-run with `FCCULS_BACKUP_RETENTION_DAYS` |
@@ -694,15 +700,32 @@ deferred feature in `docs/plan.md` §12b.
 
 ## Development / Testing Methodology
 
-Every service (`ingestor`, `api`, `notifier`, `web`, `mcpsrv`) has a
-`tests/run_integration.sh` (or, for `web`, a container-based build/serve
-smoke test) that spins up a disposable Podman pod with real Postgres/Redis,
-runs unit tests, and exercises the service end-to-end against real
-infrastructure — never mocks-only. Run any of them with:
+The four Python services have `tests/run_integration.sh` scripts that
+spin up disposable Podman pods with real Postgres/Redis, run unit tests,
+and exercise the service end-to-end against real infrastructure — never
+mocks-only. They use Python 3.15, matching the Dockerfiles; the MCP runner
+also builds and exercises its actual runtime image.
+
+On a Linux host with rootless Podman, stage a copy of the current source
+and **all** migrations first (no production `.env` or database needed):
 
 ```bash
+mkdir -p /tmp/{api_full,ingestor_full,notifier_full,mcpsrv_full,db_migrations}
+for service in api ingestor notifier mcpsrv; do
+  cp -R "$service/." "/tmp/${service}_full/"
+done
+cp db/*.sql /tmp/db_migrations/
 bash <service>/tests/run_integration.sh
 ```
+
+Run from the repository root, replacing `<service>` with one of those four
+names. The scripts use fixed test-pod names and staging paths: reserve
+them for this checkout, do not run concurrently, and do not point them at
+live infrastructure. Validate the final built runtime images too; installing
+requirements into a matching Python base does not prove a Dockerfile works.
+For web, build the static SPA and run `node tests/smoke.mjs` with Chrome
+available (`CHROME` can select its executable). There is no
+`web/tests/run_integration.sh`.
 
 See `docs/plan.md` §10 (Progress Log) for what each service's test suite
 covers.
@@ -718,7 +741,9 @@ scheduler tests; `web` runs a static `npm run build` on the latest Node 26
 patch (`check-latest: true`), matching `web/Dockerfile`'s release line, then
 `node tests/smoke.mjs`, which loads every route in headless Chrome to catch
 client-side crashes a successful build misses; there's no JS unit suite yet).
-It intentionally does **not** run `integration_test.py`,
+The Python CI jobs still use **3.12**, a fast compatibility check rather
+than runtime parity; passing CI alone does not validate the Python 3.15
+containers. It intentionally does **not** run `integration_test.py`,
 `real_smtp_smoke_test.py`, `mcpsrv/tests/live_check.py`, or anything else
 needing live infrastructure — those stay part of the manual
 `run_integration.sh` methodology above and

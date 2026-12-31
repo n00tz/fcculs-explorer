@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pulls the latest commit, rebuilds every application image (api, ingestor,
-# notifier, web), and restarts the Quadlet-managed systemd units so the
+# notifier, mcp, web), and restarts the Quadlet-managed systemd units so the
 # rebuilt images take effect immediately.
 #
 # This is the "one command to deploy the latest commit" entry point for the
@@ -19,7 +19,7 @@
 # later build.
 #
 # Idempotent: safe to re-run. If the repo is already at the latest commit
-# and EVERY built image (api, ingestor, notifier, web) already carries that
+# and EVERY built image (api, ingestor, notifier, mcp, web) already carries that
 # commit's revision label, it skips the rebuild (use --force to rebuild
 # anyway, e.g. after a local Dockerfile-only edit that didn't change the
 # app code).
@@ -114,9 +114,9 @@ BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 if [[ "$FORCE" -eq 0 && "$BEFORE_SHA" == "$AFTER_SHA" ]]; then
   # Nothing new pulled -- but only skip the rebuild if EVERY one of the
-  # four built images' currently tagged `:latest` already carries this
+  # five built images' currently tagged `:latest` already carries this
   # exact commit's revision label. Checking only one image (e.g. api) is
-  # not sufficient: the four images build sequentially below, so a build
+  # not sufficient: the five images build sequentially below, so a build
   # failure partway through (e.g. web fails after api/ingestor/notifier
   # already succeeded) can leave api's label matching the current commit
   # while web is genuinely stale/never-successfully-built -- inspecting

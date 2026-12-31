@@ -8,11 +8,10 @@ needed. This guide does not cover installing, deploying, or administering
 the service — see `README.md` for that.
 
 > **Note on alerts**: watches and notification channels can be created
-> today, but actual email/text/webhook delivery depends on an SMTP relay
-> being configured by the operator running this instance. If that hasn't
-> been set up yet, watches will still be recorded, but you won't receive
-> notifications until it is. Ask your instance's operator if you're
-> unsure. You can always use the **Send test** button (see below) to
+> today. Email and email-to-SMS delivery depend on an SMTP relay configured
+> by the operator; webhook-based channels do not. All channels need the
+> notification worker running and a working destination. Ask your instance's
+> operator if you're unsure. You can always use the **Send test** button (see below) to
 > check whether a channel is actually working.
 
 ## Contents
@@ -68,10 +67,10 @@ transaction files:
   kind of structure it is, its FAA study number, and when it was built or
   taken down.
 
-Every dataset carries its full **change history**, so you can see not
-just the current state of a callsign or tower, but everything that's
-changed about it over time — like a diary of everything the FCC has
-recorded.
+Every dataset carries **change history detected by this instance**, plus
+the FCC history records imported for that callsign or tower. This is not
+a reconstruction of every past field value: changes before this instance
+started tracking data may not be available.
 
 ## The home page
 
@@ -125,9 +124,10 @@ Below the summary is a small table showing, for each new grant:
 
 The table is sorted newest first by **Grant Date**, and then
 alphabetically by **Callsign** within each day. Because it always covers
-a full 10-day stretch, you can also use it as a quick health check: if a
-date in that range has no entries at all, that's usually a hint the site
-missed a day of FCC data (an operator can fix that — see `README.md`).
+a full 10-day stretch, you can see busy and quiet days together. An empty
+date is not proof of a problem: weekends, holidays, or a quiet FCC file
+can legitimately produce no new hams. If concerned, ask the operator to
+check the admin overview's polling/ingest timestamps (see `README.md`).
 
 The home page only shows 12 at a time (so the page stays a comfortable
 size on a computer screen), with **Previous**/**Next** buttons if you

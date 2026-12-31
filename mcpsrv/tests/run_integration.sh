@@ -57,7 +57,7 @@ podman run --rm --pod $POD -v /tmp/api_full:/app:Z \
   -e FCCULS_DATABASE_URL=postgresql://postgres:test@localhost:5432/fcculs_test \
   -e FCCULS_SESSION_SECRET=test-secret \
   -w /app \
-  docker.io/library/python:3.14-slim \
+  docker.io/library/python:3.15-slim \
   bash -c "pip install --quiet -r requirements.txt && python3 -c \"
 import sys; sys.path.insert(0, '/app')
 import tests.integration_test as it
@@ -71,7 +71,7 @@ podman run -d --pod $POD --name $POD-api -v /tmp/api_full:/app:Z \
   -e FCCULS_REDIS_URL=redis://localhost:6379/0 \
   -e FCCULS_SESSION_SECRET=test-secret \
   -w /app \
-  docker.io/library/python:3.14-slim \
+  docker.io/library/python:3.15-slim \
   bash -c "pip install --quiet -r requirements.txt && python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
 echo "=== Waiting for the api to answer ==="

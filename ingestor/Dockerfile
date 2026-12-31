@@ -1,5 +1,5 @@
 # Ingestor service: downloads FCC daily/weekly ULS files, parses, diffs,
-# and upserts into Postgres, on a daily APScheduler-driven cron.
+# and upserts into Postgres, using an APScheduler interval poller.
 FROM docker.io/library/python:3.15-slim AS base
 
 WORKDIR /app

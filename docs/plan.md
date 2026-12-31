@@ -1,6 +1,6 @@
 # FCC ULS Explorer & Alerting Service — Implementation Plan
 
-## Current shipped state (2026-09-09)
+## Current shipped state
 
 Sections 1–8 below are the **original v1 design**, not a description of
 what runs today. They still say Amateur + Tower only, Python 3.12,
@@ -13,7 +13,7 @@ What is actually shipped:
 
 - **Data.** Amateur Radio, ASR Tower, GMRS, Aircraft (Part 87), and Ship
   (Part 80). Other ULS services remain deferred (§12).
-- **Stack.** Python 3.14 + FastAPI + `psycopg` (not SQLAlchemy), SvelteKit
+- **Stack.** Python 3.15 + FastAPI + `psycopg` (not SQLAlchemy), SvelteKit 3
   on `node:26-slim` → `caddy:2-alpine`, PostgreSQL 16, Redis 7. MCP server
   in `mcpsrv/`, live at `/mcp`.
 - **Ingest.** A 15-minute poll of FCC's daily directory listing, not a
@@ -87,7 +87,7 @@ All app containers run as a non-root `USER` in their Dockerfile; Postgres/Redis
 official images already support rootless/arbitrary UID operation.
 
 > **Drift from this table (do not "correct" the table — it is the original
-> proposal):** runtime Python is **3.14**, the frontend build image is
+> proposal):** runtime Python is **3.15**, the frontend build image is
 > **`node:26-slim`**, the DB driver is **`psycopg`** (SQLAlchemy/asyncpg
 > were never adopted), and the scheduler is an interval **poll**, not a
 > daily cron. Current pins live in `README.md`'s SBOM.
@@ -3647,4 +3647,36 @@ legacy-reactivity components keep tracking route changes. Added
 `web/tests/smoke.mjs`, which loads each route of the built SPA in headless
 Chrome against a 404 API stub, and runs it in the CI `web` job. It fails 11
 routes on the broken code and passes all 17 with the fix.
+
+### Dependency refresh and documentation/runtime-test alignment
+
+Merged the reviewed dependency updates through PR #62: Python 3.15 for
+all four Python services; FastAPI 0.165, Uvicorn 0.58, HTTPX 0.29,
+pytest-asyncio 1.5, compatible API/worker RQ 3, MCP 2.4 and HTTPX2 2.18,
+and refreshed ingestor dependency floors. The individual PR reviews
+tested real runtime images, Postgres/Redis, SMTP/webhook delivery, mixed
+RQ producer/worker versions and MCP client/server combinations before
+approval; green Python 3.12 CI was not treated as runtime validation.
+
+Aligned README's dependency inventory, startup/service lists, queue and
+admin-heartbeat settings, and deployment diagram link. Reviewed
+`.env.example` and Compose against the current settings and Quadlet
+renderer: no new environment variables are required by these upgrades.
+Clarified container-local SMTP hosts and configuration reload steps;
+corrected the stale daily-cron description. The user guide now
+distinguishes SMTP from webhook delivery and quiet FCC days from failed
+polling, and does not promise field-value history predating ingestion.
+
+Manual integration runners now use Python 3.15. The ingestor runner
+installs its actual requirements, runs its four unit-test files and
+applies every migration in order, including operational heartbeats,
+instead of relying on obsolete SQL staging paths. README documents the
+required source/migration staging and the remaining Python CI/runtime
+gap. Historical version references in earlier progress entries remain
+unchanged.
+
+Validated the updated Compose file using only `.env.example`, checked
+shell syntax, and ran all four updated integration runners successfully:
+41 API tests, 102 ingestor tests plus 35 subtests, 33 notifier tests, and
+12 MCP tests, followed by every real-infrastructure integration suite.
 

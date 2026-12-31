@@ -911,9 +911,24 @@ indefinitely. See `docs/plan.md`'s Progress Log.
 commit, re-running Debian/Alpine package upgrades and dependency
 resolution with current upstream bases. It does not pull or restart
 Postgres, Redis, or host-managed proxy images; update those separately,
-with a verified backup and compatibility checks. The web build uses
-SvelteKit 3's Vite-plugin configuration with the static adapter;
+with a verified backup and compatibility checks. All four Python images
+use `python:3.15-slim`; the API and worker use compatible RQ 3 versions.
+MCP uses the separate `httpx2` distribution, not the other services'
+`httpx`. Current manifest constraints are listed in README's SBOM section.
+
+The web build uses Node 26 and SvelteKit 3's Vite-plugin configuration in
+`web/vite.config.js` with the static adapter;
 production still runs Caddy only, not a Node/SvelteKit server.
+`web/src/lib/page.js` bridges `$app/state` to a Svelte store for the
+legacy-reactivity components. Do not reintroduce `$app/stores`, which
+SvelteKit 3 removed: it builds successfully but crashes in the browser.
+
+**Verification is more than HTTP 200.** CI builds the SPA and loads all
+17 routes in headless Chrome (`web/tests/smoke.mjs`), since a broken SPA
+can return 200 while displaying a client-side "500 Internal Error".
+Deployment checks must also exercise real callsign/FRN/tower navigation
+and a public HTTP MCP client. Python CI remains on 3.12; disposable
+integration tests and final-image checks on 3.15 are required separately.
 
 ---
 

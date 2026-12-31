@@ -48,15 +48,13 @@ for migration in $(ls /tmp/db_migrations/*.sql | sort); do
     -f "/tmp/db_migrations/$name"
 done
 
-echo "=== Running API unit + integration tests in python:3.14-slim ==="
-# Runtime matches api/Dockerfile (python:3.14-slim). This previously pinned
-# 3.12 and had silently drifted after the base image was bumped, which meant
-# tests were validating against a runtime production no longer uses.
+echo "=== Running API unit + integration tests in python:3.15-slim ==="
+# Keep the test runtime aligned with api/Dockerfile.
 podman run --rm --pod fcculs-api-itest \
   -v /tmp/api_full:/app:Z \
   -e FCCULS_DATABASE_URL=postgresql://postgres:test@localhost:5432/fcculs_test \
   -e FCCULS_REDIS_URL=redis://localhost:6379/0 \
-  docker.io/library/python:3.14-slim \
+  docker.io/library/python:3.15-slim \
   bash -c "pip install --quiet -r /app/requirements.txt && cd /app && python3 -m pytest tests/test_*.py -v && python3 tests/integration_test.py"
 
 # tests/real_smtp_smoke_test.py is a real-SMTP-listener smoke test (not
